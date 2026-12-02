@@ -1,1 +1,1 @@
-My solutions of https://adventofcode.com/2023
+My solutions of https://adventofcode.com/
