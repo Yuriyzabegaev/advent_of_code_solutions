@@ -1,5 +1,3 @@
-using LinearAlgebra
-
 function find_distance_l1(adjacency::Dict{Int,Vector{Int}}; start_node::Int, end_node::Int)::Int
     visited_nodes = Set{Int}(start_node)
     queue_distance = [(start_node, 0)]  # Julia has no queue in stdlib
@@ -31,7 +29,6 @@ function find_distance_linf(adjacency::Dict{Int,Vector{Int}}; start_node::Int, e
             if haskey(visited_nodes, neighbor_id)
                 continue
             end
-            # push!(visited_nodes, neighbor_id)
             max_distance = 0
             seen_neighbors = 0
             for n2_id in adjacency[neighbor_id]
@@ -46,7 +43,7 @@ function find_distance_linf(adjacency::Dict{Int,Vector{Int}}; start_node::Int, e
             else
                 new_dist = max_distance
             end
-            @show start_node, neighbor_id, new_dist
+            # @show start_node, neighbor_id, new_dist
 
             if neighbor_id == end_node
                 return new_dist
@@ -56,6 +53,21 @@ function find_distance_linf(adjacency::Dict{Int,Vector{Int}}; start_node::Int, e
         end
     end
     @assert false
+end
+
+function locate(anchors, d1s, dinfs)
+    ok(x, y) = all(zip(anchors, d1s, dinfs)) do (anchor, d1, di)
+        dx, dy = abs(x - anchor[1]), abs(y - anchor[2])
+        dx + dy == d1 && max(dx, dy) == di
+    end
+
+    ax, ay = anchors[1]
+    a, b = dinfs[1], d1s[1] - dinfs[1]
+    candidates = Set(
+        (ax + sx * p, ay + sy * q)
+        for (p, q) in ((a, b), (b, a)), sx in (-1, 1), sy in (-1, 1)
+    )
+    return [c for c in candidates if ok(c...)]
 end
 
 function main()
@@ -86,36 +98,8 @@ function main()
     @show d2_inf = find_distance_linf(adjacency_map, start_node=2, end_node=2026)
     @show d3_inf = find_distance_linf(adjacency_map, start_node=3, end_node=2026)
 
-    for y in range(1, 100), x in range(1, 100)
-        residual1 = abs(x - 47) + abs(y - 30) - d1
-        residual2 = abs(x - 29) + abs(y - 59) - d2
-        residual3 = abs(x - 56) + abs(y - 35) - d3
-        residual1_inf = max(abs(x - 47), abs(y - 30)) - d1_inf
-        residual2_inf = max(abs(x - 29), abs(y - 59)) - d2_inf
-        residual3_inf = max(abs(x - 56), abs(y - 35)) - d3_inf
-        if residual1 == residual2 == residual3 == residual1_inf == residual2_inf == residual3_inf == 0
-            @show (x, y)
-        end
-    end
+    @show locate([[47, 30], [29, 59], [56, 35]], [d1, d2, d3], [d1_inf, d2_inf, d3_inf])
 
-    # @show d1 = find_distance_l1(adjacency_map, start_node=1, end_node=7)
-    # @show d2 = find_distance_l1(adjacency_map, start_node=2, end_node=7)
-    # @show d3 = find_distance_l1(adjacency_map, start_node=3, end_node=7)
-    # @show d1_inf = find_distance_linf(adjacency_map, start_node=1, end_node=7)
-    # @show d2_inf = find_distance_linf(adjacency_map, start_node=2, end_node=7)
-    # @show d3_inf = find_distance_linf(adjacency_map, start_node=3, end_node=7)
-
-    # for y in range(1, 100), x in range(1, 100)
-    #     residual1 = abs(x - 11) + abs(y - 20) - d1
-    #     residual2 = abs(x - 10) + abs(y - 22) - d2
-    #     residual3 = abs(x - 12) + abs(y - 20) - d3
-    #     residual1_inf = max(x - 11, y - 20) - d1_inf
-    #     residual2_inf = max(x - 10, y - 22) - d2_inf
-    #     residual3_inf = max(x - 12, y - 20) - d3_inf
-    #     if residual1 == residual2 == residual3 == residual1_inf == residual2_inf == residual3_inf == 0
-    #         @show (x, y)
-    #     end
-    # end
 end
 
 main()
