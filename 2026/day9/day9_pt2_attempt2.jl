@@ -1,5 +1,5 @@
 using StaticArrays
-# using Profile
+using Profile
 using InteractiveUtils
 
 function get_data(data, i, j, m)
@@ -14,6 +14,20 @@ function print_data(data, n, m)
     for i in 1:n
         for j in 1:m
             print(Char(get_data(data, i, j, m)))
+        end
+        print('\n')
+    end
+    print('\n')
+end
+
+function print_disjoint_set(coords, n, m)
+    for i in 1:n
+        for j in 1:m
+            if (i, j) ∈ coords
+                print('x')
+            else
+                print('.')
+            end
         end
         print('\n')
     end
@@ -203,29 +217,76 @@ function letter_from_index(index)
     return (UInt8('|'), UInt8('-'), UInt8('F'), UInt8('7'), UInt8('L'), UInt8('J'))[index]
 end
 
-function fill_backtrack(data_original, n, m, i, j, i_prev, j_prev, path_size, max_path_size)
-    i_next, j_next, inext_m1, jnext_m1, path, is_loop = next_node(data_original, i_prev, j_prev, i, j, max_path_size, m)
-    if is_loop
-        # println("it is a loop, $(path_size+path), $(max_path_size)")
-        return data_original, (path_size + path) == max_path_size
+function locate_disjoint_set(data, n, m, i, j)
+    explored = Set{Tuple{Int,Int}}()
+    unexplored::Vector{Tuple{Int,Int}} = [(i, j)]
+    while length(unexplored) > 0
+        (i, j) = pop!(unexplored)
+        if i < 1 || j < 1 || i > n || j > m || (i, j) ∈ explored
+            continue
+        end
+        if get_data(data, i, j, m) == UInt8('.')
+            push!(unexplored, (i + 1, j), (i - 1, j), (i, j+1), (i, j-1))
+            push!(explored, (i, j))
+        end
     end
-    # println("($i, $j)->($i_next, $j_next), $(path_size+path)")
-    options = find_possible_options(data_original, i_next, j_next, n, m)
+    return explored
+end
+
+function fill_disjoint_set!(data, coords, n, m, istart, jstart, istart_m1, jstart_m1, current_path_size, max_path_size, seen_disjoint_sets, coords_copy)
+    if length(coords) == 0
+        # for (i, j) in coords_copy
+        #     if get_data(data, i, j, m) == UInt8('.')
+        #         throw(ArgumentError("$(i),$(j)"))
+        #     end
+        # end
+        return fill_backtrack(data, n, m, istart, jstart, istart_m1, jstart_m1, current_path_size, max_path_size, seen_disjoint_sets + 1)
+    end
+
+    i, j = pop!(coords)
+
+    options = find_possible_options(data, i, j, n, m)
+    success = false
     for (index, option) in enumerate(options)
         if !option
             continue
         end
-        data = deepcopy(data_original)
-        set_data!(data, i_next, j_next, m, letter_from_index(index))
-        fill_no_guess!(data, n, m)  # We override data!!!
-        # print_data(data)
-        result, success = fill_backtrack(data, n, m, i_next, j_next, inext_m1, jnext_m1, path_size + path, max_path_size)
+        letter = letter_from_index(index)
+        set_data!(data, i, j, m, letter)
+        success = fill_disjoint_set!(data, coords, n, m, istart, jstart, istart_m1, jstart_m1, current_path_size, max_path_size, seen_disjoint_sets, coords_copy)
         if success
-            return result, success
+            # What if more than one filling?
+            break
         end
     end
-    # set_data(data_original, i_next, j_next, m, UInt8('.'))
-    return data_original, false
+    if !success
+        set_data!(data, i, j, m, UInt8('.'))
+        push!(coords, (i, j))
+    end
+    return success
+end
+
+function fill_backtrack(data_original, n, m, i, j, i_prev, j_prev, path_size, max_path_size, seen_disjoint_sets)
+    if (seen_disjoint_sets % 19) == 0
+        @show seen_disjoint_sets
+    end
+    if (seen_disjoint_sets > 235)  # 235
+        println("More than max sets")
+        return true
+    end
+
+    i_next, j_next, inext_m1, jnext_m1, path, is_loop = next_node(data_original, i_prev, j_prev, i, j, max_path_size, m)
+    if is_loop
+        # println("it is a loop, $(path_size+path), $(max_path_size)")
+        return (path_size + path) == max_path_size
+    end
+    # println("($i, $j)->($i_next, $j_next), $(path_size+path)")
+    coords = locate_disjoint_set(data_original, n, m, i_next, j_next)
+    if length(coords) == 0
+        throw(ArgumentError("Couldn't locate disjoint set at $(i_next), $(j_next)."))
+    end
+
+    return fill_disjoint_set!(data_original, coords, n, m, i_next, j_next, inext_m1, jnext_m1, path_size + path, max_path_size, seen_disjoint_sets, copy(coords))
 end
 
 function read_data()::Tuple{Vector{UInt8},Int,Int}
@@ -238,27 +299,51 @@ function read_data()::Tuple{Vector{UInt8},Int,Int}
     return reduce(vcat, data), length(data), length(data[1])
 end
 
+function list_all_disjoint_sets(data, n, m)
+    all_disjoint_sets = Set{Tuple{Int,Int}}()
+    for i in 1:n, j in 1:m
+        coords = locate_disjoint_set(data, n, m, i, j)
+        ix = -1
+        jx = -1
+        for (itmp, jtmp) in coords
+            ix = max(itmp, ix)
+            jx = max(jtmp, jx)
+        end
+        push!(all_disjoint_sets, (ix, jx))
+    end
+    return all_disjoint_sets
+end
 
 function main()
     data, n, m = read_data()
 
     fill_no_guess!(data, n, m)
 
-    path_size = n * m - sum(x -> x == UInt8('#'), data)
-    print_data(data, n, m)
+    max_path_size = n * m - sum(x -> x == UInt8('#'), data)
+    # print_data(data, n, m)
 
-    # data, success = @time fill_backtrack(data, n, m, 1, 1, 1, 0, 0, path_size)
+    # i_next, j_next, inext_m1, jnext_m1, path, is_loop = next_node(data, 14, 5, 13, 5, max_path_size, m)
+    # coords = locate_disjoint_set(data, n, m, i_next, j_next)
+    # if length(coords) == 0
+    #     throw(ArgumentError("len(coords) == 0"))
+    # end
+    # fill_disjoint_set!(data, coords, n, m, i_next, j_next, inext_m1, jnext_m1, path, max_path_size)
 
-    # data, success = @profile fill_backtrack(data, n, m, 1, 1, 1, 0, 0, path_size)
+    all_sets = list_all_disjoint_sets(data, n, m)
+    @show length(all_sets)
+
+    # success = @time fill_backtrack(data, n, m, 1, 1, 1, 0, 0, max_path_size, 0)
+    # print_data(data, n, m)
+
+    success = fill_backtrack(data, n, m, 1, 1, 1, 0, 0, max_path_size, 0)
 
     # Profile.print(format=:flat, sortedby=:count, C=false)
 
-    # if !success
-    #     throw(ArgumentError("not success"))
-    # end
+    if !success
+        throw(ArgumentError("not success"))
+    end
 
-    # # count price
-    # @show calculate_total_price(data, n, m)
+    @show calculate_total_price(data, n, m)
 end
 
 main()
