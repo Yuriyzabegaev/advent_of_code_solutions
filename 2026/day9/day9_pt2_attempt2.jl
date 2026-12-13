@@ -331,11 +331,8 @@ function main()
 
     all_sets = list_all_disjoint_sets(data, n, m)
     @show length(all_sets)
-
-    # success = @time fill_backtrack(data, n, m, 1, 1, 1, 0, 0, max_path_size, 0)
-    # print_data(data, n, m)
-
-    success = fill_backtrack(data, n, m, 1, 1, 1, 0, 0, max_path_size, 0)
+    success = @time fill_backtrack(data, n, m, 1, 1, 1, 0, 0, max_path_size, 0)
+    print_data(data, n, m)
 
     # Profile.print(format=:flat, sortedby=:count, C=false)
 
