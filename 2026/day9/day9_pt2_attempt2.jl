@@ -6,14 +6,14 @@ function get_data(data, i, j, m)
     return data[1+(i-1)*m+(j-1)]
 end
 
-function set_data(data, i, j, m, val)
+function set_data!(data, i, j, m, val)
     data[1+(i-1)*m+(j-1)] = val
 end
 
 function print_data(data, n, m)
     for i in 1:n
         for j in 1:m
-            print(get_data(data, i, j, m))
+            print(Char(get_data(data, i, j, m)))
         end
         print('\n')
     end
@@ -130,7 +130,7 @@ function fill_no_guess!(data::Vector{UInt8}, n::Int, m::Int)
                 count_dirty += 1
                 for (index, option) in enumerate(options)
                     if option
-                        set_data(data, i, j, m, letter_from_index(index))
+                        set_data!(data, i, j, m, letter_from_index(index))
                         break
                     end
                 end
@@ -215,15 +215,16 @@ function fill_backtrack(data_original, n, m, i, j, i_prev, j_prev, path_size, ma
         if !option
             continue
         end
-        set_data(data_original, i_next, j_next, m, letter_from_index(index))
-        # fill_no_guess!(data, n, m)  # We override data!!!
+        data = deepcopy(data_original)
+        set_data!(data, i_next, j_next, m, letter_from_index(index))
+        fill_no_guess!(data, n, m)  # We override data!!!
         # print_data(data)
-        result, success = fill_backtrack(data_original, n, m, i_next, j_next, inext_m1, jnext_m1, path_size + path, max_path_size)
+        result, success = fill_backtrack(data, n, m, i_next, j_next, inext_m1, jnext_m1, path_size + path, max_path_size)
         if success
             return result, success
         end
     end
-    set_data(data_original, i_next, j_next, m, UInt8('.'))
+    # set_data(data_original, i_next, j_next, m, UInt8('.'))
     return data_original, false
 end
 
@@ -244,20 +245,20 @@ function main()
     fill_no_guess!(data, n, m)
 
     path_size = n * m - sum(x -> x == UInt8('#'), data)
-    # print_data(data, n, m)
+    print_data(data, n, m)
 
-    data, success = @time fill_backtrack(data, n, m, 1, 1, 1, 0, 0, path_size)
+    # data, success = @time fill_backtrack(data, n, m, 1, 1, 1, 0, 0, path_size)
 
     # data, success = @profile fill_backtrack(data, n, m, 1, 1, 1, 0, 0, path_size)
 
     # Profile.print(format=:flat, sortedby=:count, C=false)
 
-    if !success
-        throw(ArgumentError("not success"))
-    end
+    # if !success
+    #     throw(ArgumentError("not success"))
+    # end
 
-    # count price
-    @show calculate_total_price(data, n, m)
+    # # count price
+    # @show calculate_total_price(data, n, m)
 end
 
 main()
