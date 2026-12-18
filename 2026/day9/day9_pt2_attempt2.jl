@@ -20,20 +20,6 @@ function print_data(data, n, m)
     print('\n')
 end
 
-function print_disjoint_set(coords, n, m)
-    for i in 1:n
-        for j in 1:m
-            if (i, j) ∈ coords
-                print('x')
-            else
-                print('.')
-            end
-        end
-        print('\n')
-    end
-    print('\n')
-end
-
 function calculate_total_price(data, n, m)
     price = 0
     for i in 1:n, j in 1:m
@@ -131,47 +117,126 @@ function find_possible_options(data::Vector{UInt8}, i::Int, j::Int, n::Int, m::I
     return possible_options
 end
 
-function fill_no_guess!(data::Vector{UInt8}, n::Int, m::Int)
-    clean = false
-    num_updates = 0
-    while !clean
-        clean = true
-        count_dirty = 0
-        count_clean = 0
-        for i in 1:n, j in 1:m
-            options = find_possible_options(data, i, j, n, m)
-            if sum(options) == 1
-                count_dirty += 1
-                for (index, option) in enumerate(options)
-                    if option
-                        set_data!(data, i, j, m, letter_from_index(index))
-                        break
-                    end
-                end
-                clean = false
-                num_updates += 1
-            else
-                count_clean += 1
-            end
-        end
-        # @show count_clean, count_backtrack
-        # print_data(data)
-    end
-    return num_updates
+function letter_from_index(index)
+    return (UInt8('|'), UInt8('-'), UInt8('F'), UInt8('7'), UInt8('L'), UInt8('J'))[index]
 end
 
-function next_node(data::Vector{UInt8}, i_prev::Int, j_prev::Int, i::Int, j::Int, max_path::Int, m::Int)::Tuple{Int,Int,Int,Int,Int,Bool}
+function solve_bt!(data, n, m, i, j, bt_budget)
+    if bt_budget < 1 || get_data(data, i, j, m) != UInt8('.')
+        return true
+    end
+
+    options = find_possible_options(data, i, j, n, m)
+    if sum(options) == 1
+        for (index, option) in enumerate(options)
+            if !option
+                continue
+            end
+            set_data!(data, i, j, m, letter_from_index(index))
+            loop_found = detect_loop(data, n, m, i, j, 10)
+            if loop_found
+                set_data!(data, i, j, m, UInt8('.'))
+                return true
+            end
+            break
+        end
+        return false
+    end
+
+    if bt_budget == 1
+        return true
+    end
+
+    # true - maybe not bad idea, false - definitely bad idea.
+    options_statuses = MVector{6,Bool}(false, false, false, false, false, false)
+    for (index, option) in enumerate(options)
+        if !option
+            continue
+        end
+
+        set_data!(data, i, j, m, letter_from_index(index))
+        next_coords = next_detection(data, n, m, i, j)
+        if next_coords === nothing
+            options_statuses[index] = true
+            continue
+        end
+        inext, jnext = next_coords
+
+        lookahead_options = find_possible_options(data, inext, jnext, n, m)
+        num_lookahead_options = sum(lookahead_options)
+        if num_lookahead_options == 1
+            for (lookahead_idx, lookahead_opt) in enumerate(lookahead_options)
+                if !lookahead_opt
+                    continue
+                end
+                set_data!(data, inext, jnext, m, letter_from_index(lookahead_idx))
+            end
+            loop_detected = detect_loop(data, n, m, i, j, 1000)
+            options_statuses[index] = !loop_detected
+            set_data!(data, inext, jnext, m, UInt8('.'))
+        elseif num_lookahead_options == 0
+            options_statuses[index] = false
+        else
+            options_statuses[index] = true
+        end
+    end
+
+    if sum(options_statuses) != 1
+        set_data!(data, i, j, m, UInt8('.'))
+        return true
+    end
+
+    for (option_idx, opt_status) in enumerate(options_statuses)
+        if !opt_status
+            continue
+        end
+        set_data!(data, i, j, m, letter_from_index(option_idx))
+        break
+    end
+
+    return false
+end
+
+
+function solve!(data, n, m, bt_budget)
+    clean = false
+    while !clean
+        clean = true
+        for i in 1:n, j in 1:m
+            # print_data(data, n, m)
+            # println()
+            clean *= solve_bt!(data, n, m, i, j, bt_budget)
+        end
+    end
+end
+
+function detect_loop(data, n, m, i, j, max_path)
+    current = get_data(data, i, j, m)
+    iprev = i
+    jprev = j
+    if current ∈ (UInt8('|'), UInt8('L'), UInt8('J'))
+        iprev = i - 1
+    elseif current ∈ (UInt8('-'), UInt8('7'))
+        jprev = j - 1
+    elseif current == UInt8('F')
+        jprev = j + 1
+    else
+        throw(ArgumentError("Could not do loop detection with $(current)"))
+    end
+    return is_cycle(data, iprev, jprev, i, j, max_path, m)
+end
+
+function is_cycle(data::Vector, i_prev::Int, j_prev::Int, i::Int, j::Int, max_path::Int, m::Int)
     istart = i
     jstart = j
     for path in 0:max_path
         current = get_data(data, i, j, m)
         if current == UInt8('.')
-            return i, j, i_prev, j_prev, path, false
+            break
         end
-        if (i == 1 && j == 1 && j_prev != 0) || (path > 0 && istart == i && jstart == j)
-            return -1, -1, -1, -1, path, true
+        if (path > 0) && (i == istart) && (j == jstart)
+            return true
         end
-        # while get_data(data, i, j) != UInt8('.')
         i_new = i
         j_new = j
         if current == UInt8('-')
@@ -210,84 +275,50 @@ function next_node(data::Vector{UInt8}, i_prev::Int, j_prev::Int, i::Int, j::Int
         i = i_new
         j = j_new
     end
-    throw(ArgumentError("too long"))
+    return false
 end
 
-function letter_from_index(index)
-    return (UInt8('|'), UInt8('-'), UInt8('F'), UInt8('7'), UInt8('L'), UInt8('J'))[index]
-end
+function next_detection(data, n, m, i, j)
+    current = get_data(data, i, j, m)
+    if current == UInt8('|')
+        paths = ((i - 1, j), (i + 1, j))
+    elseif current == UInt8('-')
+        paths = ((i, j - 1), (i, j+1))
+    elseif current == UInt8('L')
+        paths = ((i - 1, j), (i, j + 1))
+    elseif current == UInt8('7')
+        paths = ((i + 1, j), (i, j - 1))
+    elseif current == UInt8('J')
+        paths = ((i - 1, j), (i, j - 1))
+    elseif current == UInt8('F')
+        paths = ((i + 1, j), (i, j + 1))
+    else
+        throw(ArgumentError("Could not do loop detection with $(current)"))
+    end
 
-function locate_disjoint_set(data, n, m, i, j)
-    explored = Set{Tuple{Int,Int}}()
-    unexplored::Vector{Tuple{Int,Int}} = [(i, j)]
-    while length(unexplored) > 0
-        (i, j) = pop!(unexplored)
-        if i < 1 || j < 1 || i > n || j > m || (i, j) ∈ explored
+    found = 0
+    for (inext, jnext) in paths
+        if inext == 0 || jnext == 0 || inext > n || jnext > m
             continue
         end
-        if get_data(data, i, j, m) == UInt8('.')
-            push!(unexplored, (i + 1, j), (i - 1, j), (i, j+1), (i, j-1))
-            push!(explored, (i, j))
+
+        if get_data(data, inext, jnext, m) == UInt8('.')
+            found += 1
         end
     end
-    return explored
-end
-
-function fill_disjoint_set!(data, coords, n, m, istart, jstart, istart_m1, jstart_m1, current_path_size, max_path_size, seen_disjoint_sets, coords_copy)
-    if length(coords) == 0
-        # for (i, j) in coords_copy
-        #     if get_data(data, i, j, m) == UInt8('.')
-        #         throw(ArgumentError("$(i),$(j)"))
-        #     end
-        # end
-        return fill_backtrack(data, n, m, istart, jstart, istart_m1, jstart_m1, current_path_size, max_path_size, seen_disjoint_sets + 1)
+    if found > 1
+        return nothing
+    elseif found == 0
+        throw(ArgumentError("$(found) ways are open, which way should I go?"))
     end
-
-    i, j = pop!(coords)
-
-    options = find_possible_options(data, i, j, n, m)
-    success = false
-    for (index, option) in enumerate(options)
-        if !option
-            continue
-        end
-        letter = letter_from_index(index)
-        set_data!(data, i, j, m, letter)
-        success = fill_disjoint_set!(data, coords, n, m, istart, jstart, istart_m1, jstart_m1, current_path_size, max_path_size, seen_disjoint_sets, coords_copy)
-        if success
-            # What if more than one filling?
-            break
+    for (inext, jnext) in paths
+        if get_data(data, inext, jnext, m) == UInt8('.')
+            return inext, jnext
         end
     end
-    if !success
-        set_data!(data, i, j, m, UInt8('.'))
-        push!(coords, (i, j))
-    end
-    return success
+    throw(ArgumentError("Unreachable"))
 end
 
-function fill_backtrack(data_original, n, m, i, j, i_prev, j_prev, path_size, max_path_size, seen_disjoint_sets)
-    if (seen_disjoint_sets % 19) == 0
-        @show seen_disjoint_sets
-    end
-    if (seen_disjoint_sets > 235)  # 235
-        println("More than max sets")
-        return true
-    end
-
-    i_next, j_next, inext_m1, jnext_m1, path, is_loop = next_node(data_original, i_prev, j_prev, i, j, max_path_size, m)
-    if is_loop
-        # println("it is a loop, $(path_size+path), $(max_path_size)")
-        return (path_size + path) == max_path_size
-    end
-    # println("($i, $j)->($i_next, $j_next), $(path_size+path)")
-    coords = locate_disjoint_set(data_original, n, m, i_next, j_next)
-    if length(coords) == 0
-        throw(ArgumentError("Couldn't locate disjoint set at $(i_next), $(j_next)."))
-    end
-
-    return fill_disjoint_set!(data_original, coords, n, m, i_next, j_next, inext_m1, jnext_m1, path_size + path, max_path_size, seen_disjoint_sets, copy(coords))
-end
 
 function read_data()::Tuple{Vector{UInt8},Int,Int}
     data = Vector{Vector{UInt8}}()
@@ -299,52 +330,14 @@ function read_data()::Tuple{Vector{UInt8},Int,Int}
     return reduce(vcat, data), length(data), length(data[1])
 end
 
-function list_all_disjoint_sets(data, n, m)
-    all_disjoint_sets = Set{Tuple{Int,Int}}()
-    for i in 1:n, j in 1:m
-        coords = locate_disjoint_set(data, n, m, i, j)
-        ix = -1
-        jx = -1
-        for (itmp, jtmp) in coords
-            ix = max(itmp, ix)
-            jx = max(jtmp, jx)
-        end
-        push!(all_disjoint_sets, (ix, jx))
-    end
-    return all_disjoint_sets
-end
 
 function main()
     data, n, m = read_data()
 
-    fill_no_guess!(data, n, m)
-
-    max_path_size = n * m - sum(x -> x == UInt8('#'), data)
-    # print_data(data, n, m)
-
-    # i_next, j_next, inext_m1, jnext_m1, path, is_loop = next_node(data, 14, 5, 13, 5, max_path_size, m)
-    # coords = locate_disjoint_set(data, n, m, i_next, j_next)
-    # if length(coords) == 0
-    #     throw(ArgumentError("len(coords) == 0"))
-    # end
-    # fill_disjoint_set!(data, coords, n, m, i_next, j_next, inext_m1, jnext_m1, path, max_path_size)
-
-    all_sets = list_all_disjoint_sets(data, n, m)
-    @show length(all_sets)
-    success = @time fill_backtrack(data, n, m, 1, 1, 1, 0, 0, max_path_size, 0)
-    print_data(data, n, m)
-
-    # Profile.print(format=:flat, sortedby=:count, C=false)
-
-    if !success
-        throw(ArgumentError("not success"))
-    end
+    solve!(data, n, m, 1)
+    solve!(data, n, m, 2)
 
     @show calculate_total_price(data, n, m)
 end
 
-main()
-# @profile main()
-# Profile.print(format=:flat, sortedby=:count, C=false)
-
-# 6 stones, 24 total, 18 good
+@time main()
