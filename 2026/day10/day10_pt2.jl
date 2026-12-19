@@ -21,11 +21,11 @@ function print_robots(puzzle, robots)
     println()
 end
 
-function dfs_distances_to_end!(puzzle, n, m, i, j, distances_to_end)
+function bfs_distances_to_end!(puzzle, n, m, i, j, distances_to_end)
     unexplored::Vector{Tuple{Int,Int,Int}} = [(i, j, 0)]
 
     while length(unexplored) > 0
-        i, j, price = pop!(unexplored)
+        i, j, price = popfirst!(unexplored)
         current = puzzle[i][j]
         if current == '#'
             continue
@@ -52,7 +52,7 @@ function map_distances_to_end(puzzle)
     distances_to_end = Dict{Tuple{Int,Int},Int}()
     for i in 1:n, j in 1:m
         if puzzle[i][j] == 'S'
-            dfs_distances_to_end!(puzzle, n, m, i, j, distances_to_end)
+            bfs_distances_to_end!(puzzle, n, m, i, j, distances_to_end)
         end
     end
     return distances_to_end
@@ -102,78 +102,55 @@ function locate_robots(puzzle)
     return tuple(robots...)
 end
 
-function estimate_score(puzzle, n, m, positions, new_positions, distances_to_end)
+function estimate_score(new_positions, distances_to_end)
     diff_score = 0
-    # diff_score = typemax(Int)
-    # diff_score = typemin(Int)
 
-    for ((i, j), (inew, jnew)) in zip(positions, new_positions)
-        current_score = distances_to_end[(i, j)]
+    for (inew, jnew) in new_positions
         new_score = distances_to_end[(inew, jnew)]
-
-        diff_score += (new_score - current_score)
-        # diff_score = min(diff_score, new_score - current_score)
-        # diff_score = max(diff_score, new_score)
+        diff_score = max(diff_score, new_score)
     end
     return diff_score
 end
 
 function solve(puzzle, distances_to_end)
-    n = length(puzzle)
-    m = length(puzzle[1])
     robots = locate_robots(puzzle)
     num_robots = length(robots)
 
-    custom_lt(a, b) = (a[1] < b[1]) || (a[1] == b[1] && a[2] < b[2])
-
-    unexplored = PriorityQueue{NTuple{num_robots,Tuple{Int,Int}},Tuple{Int,Int}}(Base.Order.Lt(custom_lt))  # robots, score, num_steps
-    enqueue!(unexplored, robots, (0, 0))
-    explored_scores = Dict{NTuple{num_robots,Tuple{Int,Int}},Tuple{Int,Int}}()  # robots -> score, num_steps
-    explored_scores[robots] = (0, 0)
-
-    min_answer = typemax(Int)
+    unexplored = PriorityQueue{NTuple{num_robots,Tuple{Int,Int}},Int}()  # robots, astar
+    enqueue!(unexplored, robots, 0)
+    explored_scores = Dict{NTuple{num_robots,Tuple{Int,Int}},Int}()  # robots -> num_steps
+    explored_scores[robots] = 0
 
     iter = 1
 
     while length(unexplored) > 0
-        robots, (score, price) = popfirst!(unexplored)
+        robots = dequeue!(unexplored)
 
+        price = explored_scores[robots]
         # print_robots(puzzle, robots)
-        if price >= min_answer
-            continue
-        end
 
         if are_robots_parked(puzzle, robots)
-            min_answer = min(min_answer, price)
-            println("Found answer on iter $(iter): $(min_answer)")
-            # return min_answer
-            continue
+            println("Found answer on iter $(iter): $(price)")
+            return price
         end
 
         for direction in (1, 2, 3, 4)
             new_position = move_robots(puzzle, robots, direction)
             new_price = price + 1
-            if new_price >= min_answer
+
+            old_price = get(explored_scores, new_position, typemax(Int))
+
+            if new_price >= old_price
                 continue
             end
 
-            (old_score, old_price) = get(explored_scores, new_position, (typemax(Int), typemax(Int)))
-            new_score = estimate_score(puzzle, n, m, robots, new_position, distances_to_end)
-
-            if new_score >= old_score && new_price >= old_price
-                continue
-            end
-
-            explored_scores[new_position] = (new_score, new_price)
-            unexplored[new_position] = (new_score, new_price)
+            delta_score = estimate_score(new_position, distances_to_end)
+            explored_scores[new_position] = new_price
+            unexplored[new_position] = delta_score + new_price
         end
         iter += 1
     end
-    if min_answer == typemax(Int)
-        throw(ArgumentError("Solution not found."))
-    end
-    println("Total iters: $(iter)")
-    return min_answer
+    throw(ArgumentError("Solution not found."))
 end
 
 function main()
@@ -196,7 +173,6 @@ function main()
         # print_puzzle(puzzle)
         distances_to_end = map_distances_to_end(puzzle)
         price = solve(puzzle, distances_to_end)
-        @show i, price
         total_price *= price
     end
     @show total_price
